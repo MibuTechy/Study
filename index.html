@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Study Tracker</title>
+    <style>
+        :root { --primary: #1a2a6c; --accent: #00b09b; --bg: #f8f9fa; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 10px; }
+        .container { max-width: 900px; margin: 20px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+        .status-bar { position: sticky; top: 0; background: white; z-index: 100; padding: 12px; text-align: center; font-weight: bold; border-bottom: 3px solid var(--accent); }
+        .subject-header { background: linear-gradient(to right, #1a2a6c, #2a48ad); color: white; padding: 12px; margin-top: 30px; border-radius: 6px; font-size: 20px; font-weight: bold; }
+        .grade-header { color: #d35400; font-size: 18px; font-weight: bold; margin: 20px 0 10px 0; border-left: 5px solid #d35400; padding-left: 10px; }
+        .chapter-row { display: flex; align-items: flex-start; padding: 12px; border-bottom: 1px solid #eee; }
+        input[type="checkbox"] { margin-right: 15px; margin-top: 4px; transform: scale(1.3); cursor: pointer; }
+        label { cursor: pointer; font-size: 15px; flex: 1; }
+        input[type="checkbox"]:checked + label { text-decoration: line-through; color: #aaa; }
+        
+        #lock-screen { position: fixed; top:0; left:0; width:100%; height:100%; background:#0b0e14; color:white; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:9999; }
+        input[type="password"] { padding: 15px; font-size: 24px; width: 180px; margin-top: 20px; text-align:center; border-radius: 8px; border:1px solid #333; background: #1a1f26; color: white; letter-spacing: 6px; }
+        input[type="password"]:focus { outline: none; border-color: var(--accent); }
+    </style>
+</head>
+<body>
+
+<div id="lock-screen">
+    <div style="font-size: 40px; margin-bottom: 10px;">🛡️</div>
+    <h2 style="letter-spacing: 1px; margin: 0;">SECURE SYNC</h2>
+    <p style="color: #555; font-size: 13px; margin-top: 10px;">Enter authorization code</p>
+    <input type="password" id="passInput" maxlength="4" placeholder="••••" oninput="validate(this.value)">
+    <div id="error-msg" style="color:#ff4d4d; margin-top: 15px; visibility:hidden; font-weight: bold;">ACCESS DENIED</div>
+</div>
+
+<div class="status-bar" id="status" style="display:none;">Initializing...</div>
+
+<div class="container" id="content" style="display:none;">
+    <h1>Syllabus Progress Tracker</h1>
+    <div id="main-content"></div>
+</div>
+
+<script>
+const BIN_ID = '69e5108f856a6821894ecd26'; 
+const API_KEY = '$2a$10$qUx/1c/x2LEbr/jj4WWl4.iKFcRjgAA7s6WSEDgrWrxSLztWWiBNC';
+
+const syllabus = {
+    "Physics": {
+        "Plus One": ["Units and Measurement", "Motion in a Straight Line", "Motion in a Plane", "Laws of Motion", "Work, Energy and Power", "System of Particles and Rotational Motion", "Gravitation", "Mechanical Properties of Solids", "Mechanical Properties of Fluids", "Thermal Properties of Matter", "Thermodynamics", "Kinetic Theory", "Oscillations", "Waves"],
+        "Plus Two": ["Electric Charges and Fields", "Electrostatic Potential and Capacitance", "Current Electricity", "Moving Charges and Magnetism", "Magnetism and Matter", "Electromagnetic Induction", "Alternating Current", "Electromagnetic Waves", "Ray Optics and Optical Instruments", "Wave Optics", "Dual Nature of Radiation and Matter", "Atoms", "Nuclei", "Semiconductor Electronics: Materials, Devices and Simple Circuits"]
+    },
+    "Chemistry": {
+        "Plus One": ["Some Basic Concepts of Chemistry", "Structure of Atom", "Classification of Elements and Periodicity in Properties", "Chemical Bonding and Molecular Structure", "Chemical Thermodynamics", "Equilibrium", "Redox Reactions", "Organic Chemistry: Some Basic Principles and Techniques", "Hydrocarbons"],
+        "Plus Two": ["Solutions", "Electrochemistry", "Chemical Kinetics", "The d-and f-Block Elements", "Coordination Compounds", "Haloalkanes and Haloarenes", "Alcohols, Phenols and Ethers", "Aldehydes, Ketones and Carboxylic Acids", "Amines", "Biomolecules"]
+    },
+    "Mathematics": {
+        "Plus One": ["Sets", "Relations and Functions", "Trigonometric Functions", "Complex Numbers and Quadratic Equations", "Linear Inequalities", "Permutations and Combinations", "Binomial Theorem", "Sequences and Series", "Straight Lines", "Conic Sections", "Introduction to Three Dimensional Geometry", "Limits and Derivatives", "Statistics", "Probability"],
+        "Plus Two": ["Relations and Functions", "Inverse Trigonometric Functions", "Matrices", "Determinants", "Continuity and Differentiability", "Application of Derivatives", "Integrals", "Application of Integrals", "Differential Equations", "Vector Algebra", "Three Dimensional Geometry", "Linear Programming", "Probability"]
+    },
+    "Botany": {
+        "Plus One": ["Biological Classification", "Plant Kingdom", "Morphology of Flowering Plants", "Anatomy of Flowering Plants", "Cell: The Unit of Life", "Cell Cycle and Cell Division", "Photosynthesis in Higher Plants", "Respiration in Plants", "Plant Growth and Development"],
+        "Plus Two": ["Sexual Reproduction in Flowering Plants", "Strategies for Enhancement in Food Production", "Biotechnology: Principles and Processes", "Biotechnology and its Applications", "Organisms and Populations", "Ecosystem"]
+    },
+    "Zoology": {
+        "Plus One": ["The Living World", "Animal Kingdom", "Structural Organisation in Animals", "Biomolecules", "Breathing and Exchange of Gases", "Body Fluids and Circulation", "Excretory Products and their Elimination", "Locomotion and Movement", "Neural Control and Coordination", "Chemical Coordination and Integration"],
+        "Plus Two": ["Human Reproduction", "Reproductive Health", "Principles of Inheritance and Variation", "Molecular Basis of Inheritance", "Evolution", "Human Health and Disease", "Microbes in Human Welfare", "Biodiversity and Conservation"]
+    }
+};
+
+let userProgress = {};
+
+function validate(val) {
+    const now = new Date();
+    let h = now.getHours();
+    
+    // Convert 24h to 12h format
+    h = h % 12;
+    h = h ? h : 12; 
+    
+    // Pad hour and minute to ensure 4 digits (e.g., 0130)
+    const hourStr = h.toString().padStart(2, '0');
+    const minStr = now.getMinutes().toString().padStart(2, '0');
+    const secret = hourStr + minStr;
+
+    if (val === secret) {
+        document.getElementById('lock-screen').style.display = 'none';
+        document.getElementById('status').style.display = 'block';
+        document.getElementById('content').style.display = 'block';
+        loadData();
+    } else if (val.length >= 4) {
+        document.getElementById('error-msg').style.visibility = 'visible';
+        setTimeout(() => { 
+            document.getElementById('error-msg').style.visibility = 'hidden'; 
+            document.getElementById('passInput').value = '';
+        }, 1200);
+    }
+}
+
+async function loadData() {
+    try {
+        const response = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, {
+            headers: { 'X-Master-Key': API_KEY }
+        });
+        const result = await response.json();
+        userProgress = result.record || {};
+        renderAll();
+        document.getElementById('status').innerText = "✅ CLOUD SYNCED";
+        document.getElementById('status').style.color = "#27ae60";
+    } catch (e) {
+        document.getElementById('status').innerText = "❌ CLOUD ERROR";
+    }
+}
+
+async function saveData() {
+    document.getElementById('status').innerText = "⏳ SAVING...";
+    try {
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'X-Master-Key': API_KEY },
+            body: JSON.stringify(userProgress)
+        });
+        document.getElementById('status').innerText = "✅ PROGRESS UPDATED";
+    } catch (e) {
+        document.getElementById('status').innerText = "❌ SAVE ERROR";
+    }
+}
+
+function renderAll() {
+    const main = document.getElementById('main-content');
+    main.innerHTML = "";
+    for (let subject in syllabus) {
+        let subDiv = document.createElement('div');
+        subDiv.innerHTML = `<div class="subject-header">${subject}</div>`;
+        for (let grade in syllabus[subject]) {
+            subDiv.innerHTML += `<div class="grade-header">${grade}</div>`;
+            syllabus[subject][grade].forEach(chap => {
+                let key = `${subject}-${grade}-${chap}`;
+                let checked = userProgress[key] ? 'checked' : '';
+                subDiv.innerHTML += `
+                    <div class="chapter-row">
+                        <input type="checkbox" id="${key}" ${checked} onchange="toggle('${key}', this.checked)">
+                        <label for="${key}">${chap}</label>
+                    </div>`;
+            });
+        }
+        main.appendChild(subDiv);
+    }
+}
+
+function toggle(key, val) {
+    userProgress[key] = val;
+    saveData();
+}
+</script>
+</body>
+</html>
